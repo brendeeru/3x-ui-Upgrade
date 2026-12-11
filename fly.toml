@@ -1,21 +1,60 @@
-# fly.toml app configuration file generated for 3x-ui-upgrade on 2026-12-11T14:45:44Z
-#
-# See https://docs.fly.io/reference/configuration for information about how to use this file.
-#
-
-app = '3x-ui-upgrade'
-primary_region = 'iad'
+# fly.toml для 3x-ui
+app = "3x-ui"
+primary_region = "fra" # Укажите ближайший к вам регион
 
 [build]
-[http_service]
-  internal_port = 8080
-  force_https = true
-  auto_stop_machines = 'stop'
-  auto_start_machines = true
-  min_machines_running = 0
-  processes = ['app']
+  # Собираем образ из официального Dockerfile 3x-ui
+  dockerfile = "Dockerfile"
 
-[[vm]]
-  memory = '256mb'
-  cpu_kind = 'shared'
-  cpus = 1
+[env]
+  # Отключаем интерактивную установку при старте контейнера
+  XUI_NONINTERACTIVE = "1"
+  # Используем SQLite (по умолчанию). Для PostgreSQL уберите эту строку и добавьте переменные БД.
+  XUI_DB_TYPE = "sqlite"
+  # Часовой пояс (опционально)
+  TZ = "Europe/Moscow"
+
+[mounts]
+  # Персистентное хранилище для /etc/x-ui (база данных, сертификаты, конфиги)
+  source = "xui_data"
+  destination = "/etc/x-ui"
+
+[[services]]
+  # Панель управления 3x-ui (HTTP/HTTPS)
+  internal_port = 2053
+  protocol = "tcp"
+  auto_stop_machines = false # 3x-ui должен работать постоянно
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[services.ports]]
+    port = 443
+    handlers = ["tls", "http"] # Fly.io терминирует TLS автоматически
+
+  [[services.ports]]
+    port = 80
+    handlers = ["http"]
+
+  [services.concurrency]
+    type = "connections"
+    hard_limit = 1000
+    soft_limit = 800
+
+  [[services.tcp_checks]]
+    interval = "15s"
+    timeout = "2s"
+    grace_period = "10s"
+
+# Если планируете использовать Xray на нестандартных портах (например, 443 для VLESS),
+# добавьте отдельный блок [[services]] с internal_port, равным порту inbound'а в 3x-ui.
+# Пример для inbound на порту 8443:
+#
+# [[services]]
+#   internal_port = 8443
+#   protocol = "tcp"
+#   auto_stop_machines = false
+#   auto_start_machines = true
+#   min_machines_running = 1
+#
+#   [[services.ports]]
+#     port = 8443
